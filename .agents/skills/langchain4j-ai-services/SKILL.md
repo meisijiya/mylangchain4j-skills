@@ -1,6 +1,6 @@
 ---
 name: langchain4j-ai-services
-description: Use when defining declarative AI Service interfaces with @AiService, @SystemMessage, @UserMessage, @V variable injection, @MemoryId, @Tool binding, structured POJO return types, or any interface-based LLM programming in langchain4j 1.15.1. Triggered by mentions of "AI Service interface", "declarative interface", "interface-based LLM", "structured output", "POJO return", or any code generation task that should use the high-level AI Services paradigm instead of ChatModel.chat().
+description: Use when defining declarative AI Service interfaces with @AiService, @SystemMessage, @UserMessage, @V variable injection, @MemoryId, @Tool binding, structured POJO return types, or any interface-based LLM programming in langchain4j 1.15.1. Triggered by mentions of "AI Service interface", "declarative interface", "interface-based LLM", "structured output", "POJO return", or any code generation task that should use the high-level AI Services paradigm instead of ChatModel.chat(). **When springboot3-skill is also loaded** (recommended), @AiService methods that touch business data MUST call Service layer (not MyBatis Mapper directly) and return VO (not Entity) — see `../langchain4j-springboot-master/references/springboot3-compatibility.md`.
 ---
 
 # LangChain4j AI Services 范式
@@ -229,3 +229,84 @@ AiServices.builder(SmartAssistant.class)
 - 📂 [常见错误](./references/pitfalls.md)：反模式修复
 - 📂 [主 skill 反模式黑名单](../langchain4j-springboot-master/references/anti-patterns.md)
 - 📂 [主 skill 决策树](../langchain4j-springboot-master/references/decision-tree.md)
+- 📂 [springboot3-skill 协同指南](../langchain4j-springboot-master/references/springboot3-compatibility.md)
+
+---
+
+## 七 🤝 springboot3-skill 协同（重要！）
+
+> 当 springboot3-skill 加载时，本子 skill 的所有代码必须遵守以下规则。详见 `../langchain4j-springboot-master/references/springboot3-compatibility.md` 的 JC-1 / JC-2 / JC-5 / JC-6 / JC-10。
+
+### 7.1 @AiService 调 Service（不调 Mapper）
+
+**核心规则**：`@AiService` 方法体内的业务逻辑**必须**通过 Service 层访问，**不**直接调 MyBatis Mapper。
+
+✅ **正确**（AI 层通过 @Tool 调 Service）：
+```java
+@AiService
+public interface CustomerAssistant {
+    @Tool("查客户")
+    CustomerVO queryCustomer(@ToolParam("名字") String name);
+}
+
+@Component
+class CustomerTools {
+    @Autowired CustomerService customerService;  // 走 Service
+
+    @Tool
+    public CustomerVO queryCustomer(String name) {
+        return customerService.findByName(name).orElseThrow();
+    }
+}
+```
+
+❌ **错误**（AI 层直连 Mapper，违反 JC-1 + JC-10）：
+```java
+@Component
+class CustomerTools {
+    @Autowired CustomerMapper customerMapper;  // ❌ 直接调 Mapper
+
+    @Tool
+    public Customer queryCustomer(String name) {
+        return customerMapper.selectByName(name);  // ❌ 返回 Entity
+    }
+}
+```
+
+### 7.2 @Tool 返回类型必须是 VO
+
+继承 springboot3-skill 防错点 1：**Controller / @Tool 出参必须是 VO**。
+
+```java
+// ✅ 正确
+@Tool
+public CustomerVO queryCustomer(String name) { ... }
+
+// ❌ 错误（违反 springboot3 防错点 1 + JC-2）
+@Tool
+public Customer queryCustomer(String name) { ... }
+```
+
+### 7.3 @Tool 列表必须分页
+
+继承 springboot3-skill 防错点 5：列表必须分页（违反 JC-4）。
+
+```java
+@Tool("分页查客户")
+public PageResult<CustomerVO> pageQuery(
+    @ToolParam("页码") int pageNo,
+    @ToolParam("页大小") int pageSize
+) { ... }
+```
+
+### 7.4 接口与 springboot3-skill 的 service 一一对应
+
+| springboot3-skill 生成 | 本 skill AI 接口对应 |
+|----------------------|-------------------|
+| `CustomerService` (findByName / page) | `CustomerAssistant.queryCustomer / pageQuery` |
+| `OrderService` (findByCustomerId) | `OrderAssistant.queryOrders` |
+| `ProductService` (search) | `ProductAdvisorAssistant.search` |
+
+**1:1 映射**——每个 Service 对应一个 @AiService 子接口。
+
+---
