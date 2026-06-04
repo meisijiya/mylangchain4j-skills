@@ -208,6 +208,100 @@ concurrency-safety ── 线程安全（强引用）
 - 📂 [常见错误](./references/pitfalls.md)
 - 📂 [主 skill 反模式黑名单 - 并发层级](../langchain4j-springboot-master/references/anti-patterns.md#类别-4并发与安全层级反模式绝对禁止)
 - 📂 [子 skill 8：并发安全](../langchain4j-concurrency-safety/SKILL.md)
+- 📂 [springboot3-skill 协同指南](../langchain4j-springboot-master/references/springboot3-compatibility.md)
+
+---
+
+## 九 🤝 springboot3-skill 协同：@MemoryId 用 userId（不是随机 UUID）
+
+> 当 springboot3-skill 加载时（推荐用 `springboot3-security-jwt` 子 skill），`@MemoryId` 必须用 **从 JWT 提取的 userId**，**不**用随机 UUID / sessionId。详见 `../langchain4j-springboot-master/references/springboot3-compatibility.md` 的 JC-3。
+
+### 9.1 为什么必须用 userId？
+
+| 用法 | 优劣 | 推荐度 |
+|------|------|--------|
+| **userId from JWT** | ✅ 稳定：用户登录后不变<br>✅ 多设备一致：手机+电脑共享 memory<br>✅ 鉴权一致：跟 springboot3-security-jwt 对齐 | ⭐⭐⭐⭐⭐ |
+| ❌ 随机 UUID | ❌ 每次会话变，记忆丢失<br>❌ 多设备独立，互不知情 | ❌ |
+| ❌ HTTP session ID | ❌ 依赖 Session，违反 JWT 无状态原则<br>❌ Session 过期记忆全丢 | ❌ |
+| ❌ 表自增 ID | ❌ 信息泄露风险<br>❌ 不稳定（用户改 userId 后丢失） | ❌ |
+
+### 9.2 核心规则
+
+```text
+✅ @MemoryId = userId（从 springboot3-security-jwt 的 JwtAuthenticationFilter 提取）
+❌ @MemoryId ≠ 随机 UUID
+❌ @MemoryId ≠ HTTP session ID
+```
+
+### 9.3 完整实现（3 段代码）
+
+**Step 1：拦截器提取 userId → 放进 RequestContext**
+
+```java
+@Component
+@RequiredArgsConstructor
+public class UserContextInterceptor implements HandlerInterceptor {
+    private final JwtUtil jwtUtil;  // 来自 springboot3-security-jwt
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        String token = request.getHeader("Authorization");
+        if (token != null && token.startsWith("Bearer ")) {
+            String userId = jwtUtil.extractUsername(token.substring(7));
+            UserContext.setUserId(userId);
+        }
+        return true;
+    }
+}
+
+@Configuration
+@RequiredArgsConstructor
+public class WebConfig implements WebMvcConfigurer {
+    private final UserContextInterceptor userContextInterceptor;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(userContextInterceptor)
+                .addPathPatterns("/api/**");
+    }
+}
+```
+
+**Step 2：@AiService 用 userId 作 @MemoryId**
+
+```java
+@AiService
+public interface CustomerAssistant {
+    @SystemMessage("你是 CRM 智能助手")
+    String chat(@MemoryId String userId, @UserMessage String message);
+}
+```
+
+**Step 3：Controller 直接传 userId**
+
+```java
+@RestController
+@RequiredArgsConstructor
+public class ChatController {
+    private final CustomerAssistant assistant;
+
+    @PostMapping("/api/chat")
+    public String chat(@RequestParam String msg) {
+        return assistant.chat(UserContext.getUserId(), msg);  // ← userId not UUID
+    }
+}
+```
+
+### 9.4 与 springboot3-security-jwt 协同
+
+| 步骤 | springboot3-security-jwt 提供 | 本 skill 使用 |
+|------|---------------------------|-------------|
+| Token 解析 | `JwtUtil.extractUsername(token)` | ✅ 直接调用 |
+| UserContext 工具类 | `CurrentUser.get()` | ✅ 直接调用 |
+| 拦截器注册 | `SecurityConfig` 已配 JWT 过滤 | ✅ 复用，无需重写 |
+| 401/403 处理 | 来自 springboot3-security-jwt | ✅ 不重复实现 |
+
+**违反 = JC-3 + springboot3-security-jwt 协同失败**。
 
 ---
 
@@ -215,3 +309,4 @@ concurrency-safety ── 线程安全（强引用）
 1. 跑通 `skeleton.md` 的 5 行最小例子
 2. 接入 Redis 持久化（参考 `advanced.md` 主题 4）
 3. 多设备并发时务必读 `langchain4j-concurrency-safety` 子 skill
+4. 跟 springboot3-security-jwt 协同时必读 `springboot3-compatibility.md` 的 §4.3
