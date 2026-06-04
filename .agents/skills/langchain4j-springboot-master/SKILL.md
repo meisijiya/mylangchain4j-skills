@@ -1,6 +1,6 @@
 ---
 name: langchain4j-springboot-master
-description: Use when building Spring Boot + langchain4j 1.15.1 applications, AI Services, Java LLM integration, RAG, Tool calling, ChatMemory, streaming, multi-Agent, MCP, DashScope, Qwen, DeepSeek, Ollama, OpenAI, Anthropic, or any Java LLM agentic workflow requiring high-level declarative APIs. Triggered by mentions of @SystemMessage, @UserMessage, @Tool, @MemoryId, @V, @AiService, ChatModel, EmbeddingStore, ContentRetriever, TokenStream, Flux SSE, Subagents, LangGraph4j, virtual threads, or ChatMemory thread safety. Also use when incrementally adding Agent capabilities to existing Spring Boot projects.
+description: Use when building Spring Boot 3.5.12 + langchain4j 1.15.1 applications, AI Services, Java LLM integration, RAG, Tool calling, ChatMemory, streaming, multi-Agent, MCP, DashScope, Qwen, DeepSeek, Ollama, OpenAI, Anthropic, or any Java LLM agentic workflow requiring high-level declarative APIs. Triggered by mentions of @SystemMessage, @UserMessage, @Tool, @MemoryId, @V, @AiService, ChatModel, EmbeddingStore, ContentRetriever, TokenStream, Flux SSE, Subagents, LangGraph4j, virtual threads, or ChatMemory thread safety. Also use when incrementally adding Agent capabilities to existing Spring Boot projects. **Companion skill** to springboot3-vibecoding-developer (https://github.com/meisijiya/mySpringBoot3-skill) — when BOTH are loaded, enforce springboot3-skill's 10 防错点 + this skill's 18 反模式 simultaneously. See `references/springboot3-compatibility.md`.
 ---
 
 # LangChain4j Spring Boot Vibecoding Master
@@ -136,6 +136,34 @@ tools   memory    rag    streaming
 
 ---
 
+## 五点五 🤝 与 springboot3-skill 协同（2026-06 新增）
+
+> 当用户**同时加载 springboot3-skill**（[GitHub](https://github.com/meisijiya/mySpringBoot3-skill)）时，本 skill 必须**同时遵守** springboot3-skill 的所有规则。
+> 详见 **`references/springboot3-compatibility.md`**（必读）。
+
+### springboot3-skill 8 条铁律（必须遵守）
+
+| # | springboot3 规则 | 本 skill 必须做的对应行为 |
+|---|----------------|-------------------------|
+| 1 | 防错点 1：Controller 出参是 VO 不是 Entity | @Tool 方法返回 VO（调 Service.toVO()） |
+| 2 | 防错点 2：写代码前问 3-5 个澄清问题 | @AiService 方法名和参数要先跟用户确认 |
+| 3 | 防错点 3：分步生成，每步用户确认 | @Tool 工具类一次只生成一个，不批量 |
+| 4 | 防错点 4：DTO 加 @Valid | @V 注解加在 @Tool 方法的 @ToolParam 上 |
+| 5 | 防错点 5：列表必须分页 | @Tool 列表方法必须接受 pageNo/pageSize 参数 |
+| 6 | 防错点 7：不推过复杂方案 | 不主动推 Redis 做缓存（QPS<100 用 Plus 二级缓存） |
+| 7 | 调度纪律：主 skill 不写业务代码 | @AiService 调 Service 层，不直接调 Mapper |
+| 8 | 鉴权：security-jwt 子 skill | @MemoryId 用 JWT 的 userId，不用随机 UUID |
+
+**违反 springboot3-skill 规则 = 协同失败**。AI 输出代码前应自检这 8 条。
+
+### 协同加载时的加载顺序
+
+1. ✅ **先加载 springboot3-vibecoding-developer**（搭骨架）
+2. ✅ **再加载本 skill**（加 AI 能力）
+3. ✅ **同时存在时**：springboot3 10 防错点 + 本 skill 18 反模式 = 28 条联合防御
+
+---
+
 ## 六、调用方式
 
 **用户视角**（vibecoding 自然语言）：
@@ -158,7 +186,8 @@ tools   memory    rag    streaming
 | 组件 | 版本 | 备注 |
 |------|------|------|
 | langchain4j | 1.15.1 | 最新 GA，2026-05-28 |
-| Spring Boot | 3.5+ | langchain4j 1.15.1 推荐 |
+| langchain4j-spring-boot-starter | **1.15.1-beta25** | starter 仍是 beta ⚠️ |
+| Spring Boot | **3.5.12** | 与 springboot3-skill 严格对齐 |
 | Java | 21+ | 虚拟线程 GA |
 | Maven | 3.9+ | 推荐使用 BOM 统一版本 |
 | 国内模型 | DashScope / DeepSeek / Ollama | OpenAI 兼容模式接入 |
