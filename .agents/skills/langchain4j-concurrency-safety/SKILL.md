@@ -225,6 +225,82 @@ OpenTelemetry SDK → OTLP Collector → Prometheus + Grafana
 - 📂 [常见错误](./references/pitfalls.md)：并发反模式修复
 - 📂 [主 skill 反模式黑名单 - 并发层级](../langchain4j-springboot-master/references/anti-patterns.md#类别-4并发与安全层级反模式-绝对禁止-)
 - 📂 [主 skill 决策树 - 决策点 10/13](../langchain4j-springboot-master/references/decision-tree.md)
+- 📂 [springboot3-skill 协同指南](../langchain4j-springboot-master/references/springboot3-compatibility.md)
+
+---
+
+## 八 🤝 springboot3-skill 协同：虚拟线程配置
+
+> 当 springboot3-skill 加载时，**永远不要自己配线程池**——直接依赖 springboot3-skill 的 `spring.threads.virtual.enabled=true`。详见 `../langchain4j-springboot-master/references/springboot3-compatibility.md` 的 JC-7 / JC-8。
+
+### 8.1 核心规则
+
+```text
+✅ 永远依赖 springboot3-skill 提供的 spring.threads.virtual.enabled=true
+❌ 不自己配 Executors.newFixedThreadPool
+❌ 不在 @Tool / @AiService 调 ChatModel 时写 synchronized
+```
+
+### 8.2 application.yml（springboot3-skill 标准）
+
+```yaml
+spring:
+  threads:
+    virtual:
+      enabled: true
+```
+
+### 8.3 4 大并发场景的协同修复
+
+| 场景 | 本 skill 反模式 | springboot3-skill 协同修复 |
+|------|---------------|--------------------------|
+| @MemoryId 并发 | 共享 ChatMemory | 依赖 springboot3-skill 提供的 userId 隔离 |
+| 同步调用 ChatModel | synchronized 块 | 用 ReentrantLock（不 Pin 载体线程） |
+| SSE 长连接 | 平台线程池 | springboot3-skill 必开虚拟线程 |
+| Redis 持久化 | 连接池手动管理 | 用 Lettuce（spring-boot-starter-data-redis 默认） |
+
+### 8.4 ⚠️ 必须隔离到平台线程池的场景
+
+> 这是 springboot3-skill 协同补充（来自 `compatibility.md` §7）。
+
+| 场景 | 原因 | 实现 |
+|------|------|------|
+| 文档解析（PDF/HTML/Word） | CPU 密集，钉住虚拟线程 | 隔离 `Executors.newFixedThreadPool(4)` |
+| 嵌入模型批量向量化（> 1000 段） | 阻塞 API + 长耗时 | `@Async("documentParsingExecutor")` |
+| 长期记忆检索（PGVector 全表扫描） | DB 阻塞 | 异步分页 |
+
+**完整示例**：
+
+```java
+@Bean("documentParsingExecutor")
+public Executor documentParsingExecutor() {
+    return Executors.newFixedThreadPool(4);  // 平台线程池
+}
+
+@Service
+@RequiredArgsConstructor
+public class DocumentIngestionService {
+    @Qualifier("documentParsingExecutor")
+    private final Executor parsingExecutor;
+
+    public void ingest(List<Document> docs) {
+        // 解析在平台线程（不钉住虚拟线程）
+        parsingExecutor.execute(() -> parseAndEmbed(docs));
+    }
+}
+```
+
+### 8.5 虚拟线程安全清单（与 springboot3-skill 协同）
+
+| 场景 | 安全性 | 说明 |
+|------|--------|------|
+| 普通 Chat 调用 | ✅ | HTTP I/O 密集，自动 yield |
+| 流式输出（`Flux<String>`） | ✅ | Reactor 链路非阻塞 |
+| Embedding 调用 | ✅ | HTTP 为主 |
+| Token 计数 | ✅ | 纯计算 |
+| 提示词加载（ClassPathResource） | ✅ | 文件 I/O，虚拟线程友好 |
+| ⚠️ 文档解析 | ❌ → 隔离 | CPU 密集 |
+| ⚠️ 嵌入模型批处理 | ❌ → 隔离 | 阻塞 API + 长耗时 |
 
 ---
 
@@ -233,3 +309,4 @@ OpenTelemetry SDK → OTLP Collector → Prometheus + Grafana
 2. 深入 `advanced.md` 主题 B（CChatMemory 线程安全）
 3. 按需阅读主题 A/C/D
 4. 出问题对照 `pitfalls.md` 修复
+5. 跟 springboot3-skill 协同时必读 `springboot3-compatibility.md` 的 §7
