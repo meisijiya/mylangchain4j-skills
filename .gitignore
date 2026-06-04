@@ -1,0 +1,39 @@
+# 编译产物
+target/
+*.class
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Agent / OpenCode 配置
+.opencode/
+.omo/
+openspec/
+
+# RED 测试产物（chat-demo, agent-service 等）
+chat-demo/
+agent-service/
+src/
+pom.xml
+
+# 本地环境
+.env
+.env.local
+*.log
+logs/
+
+# 临时文件
+*.tmp
+*.bak
+*~
