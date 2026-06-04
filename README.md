@@ -215,6 +215,51 @@ AI：（自动加载 langchain4j-springboot-master + 决策树识别为"基础�
 
 ---
 
+## 七点五 🤝 与 springboot3-skill 协同（2026-06 新增）
+
+> 本 skill 套件设计为可与 **[springboot3-skill](https://github.com/meisijiya/mySpringBoot3-skill)** **完美协同**。
+> 两者技术栈完全对齐（Java 21 / Spring Boot 3.5+），关注点互补：
+> - **springboot3-skill 做"骨"**：项目骨架、CRUD、ORM、Auth、Deploy、Debug
+> - **本 skill 做"魂"**：LLM、RAG、Tools、Memory、Agent、Concurrency
+
+### 7.5.1 协同分工
+
+| 关注点 | springboot3-skill 负责 | 本 skill 负责 |
+|--------|----------------------|--------------|
+| 项目骨架 + pom.xml | ✅ quickstart | - |
+| 业务 CRUD（Entity/Mapper/Service/Controller） | ✅ crud-gen | - |
+| Spring Security + JWT | ✅ security-jwt 子 skill | - |
+| 部署（Docker/profile） | ✅ deploy 子 skill | - |
+| 调试（堆栈分析） | ✅ debug 子 skill | - |
+| LLM 调用（@AiService） | - | ✅ ai-services |
+| 工具调用（@Tool） | - | ✅ tools-and-mcp |
+| 多轮记忆（@MemoryId） | - | ✅ memory-patterns |
+| RAG（向量检索） | - | ✅ rag |
+| 流式输出（SSE） | - | ✅ streaming-sse |
+| Agent 编排 | - | ✅ agents-advanced |
+| 高并发（虚拟线程） | ⚠️ 基础 | ✅ concurrency-safety |
+
+### 7.5.2 协同使用流程
+
+1. 用户用 `springboot3-quickstart` 生成 Spring Boot 3.5.12 + Java 21 骨架
+2. 用户调 `springboot3-crud-gen` 生成业务模块（Customer/Order/...）
+3. 用户调 `springboot3-security-jwt` 加登录
+4. 用户告诉 AI："用 LangChain4j 让 AI 能查客户数据"
+5. AI 自动加载本 skill 的 ai-services + tools-and-mcp + memory-patterns
+6. 用户调 `springboot3-deploy` 部署
+
+### 7.5.3 协同的 5 大必读规则
+
+1. **版本对齐**：本 skill 锁 langchain4j 1.15.1 + spring-boot **3.5.12**（与 springboot3-skill 同步）
+2. **BOM 统一**：pom 用 `langchain4j-bom` + `spring-boot-starter-parent` 双 BOM
+3. **@Tool 不直接调 MyBatis**：必须调 springboot3-skill 的 Service 层（防 springboot3 防错点 1：不要直接返回 Entity）
+4. **@MemoryId 用 userId**：从 springboot3-security-jwt 的 JWT 中提取，不用随机 UUID
+5. **虚拟线程**：依赖 springboot3-skill 的 `spring.threads.virtual.enabled=true`（不要自己配线程池）
+
+详细见本仓库 `.agents/skills/langchain4j-springboot-master/references/springboot3-compatibility.md`（10 大联合反模式 + pom.xml 模板 + 4 个标准跨 skill 调用模式）。
+
+---
+
 ## 七、核心反模式速查（避坑清单）
 
 > 完整版见 [anti-patterns.md](./.agents/skills/langchain4j-springboot-master/references/anti-patterns.md)（18 条）
@@ -266,7 +311,8 @@ AI：（自动加载 langchain4j-springboot-master + 决策树识别为"基础�
 | 组件 | 版本 |
 |------|------|
 | langchain4j | **1.15.1**（最新 GA，2026-05-28） |
-| Spring Boot | **3.5+** |
+| langchain4j-spring-boot-starter | **1.15.1-beta25** ⚠️（starter 仍是 beta） |
+| Spring Boot | **3.5.12**（与 springboot3-skill 严格对齐） |
 | Java | **21+**（虚拟线程 GA） |
 | Maven | 3.9+（推荐 BOM 统一版本） |
 | 国内模型 | DashScope / DeepSeek / Ollama（OpenAI 兼容模式） |
