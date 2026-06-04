@@ -204,6 +204,81 @@ ai-services（本 skill 之前）── 地基：AI Service 接口
 - 📂 [常见错误](./references/pitfalls.md)
 - 📂 [主 skill 反模式黑名单 - 架构层级](../langchain4j-springboot-master/references/anti-patterns.md#类别-2架构层级反模式绝对禁止)
 - 📂 [主 skill 决策树 - 决策点 5](../langchain4j-springboot-master/references/decision-tree.md)
+- 📂 [springboot3-skill 协同指南](../langchain4j-springboot-master/references/springboot3-compatibility.md)
+
+---
+
+## 九 🤝 springboot3-skill 协同：@Tool → Service 模式
+
+> 当 springboot3-skill 加载时，`@Tool` 必须**只调业务 Service**。详见 `../langchain4j-springboot-master/references/springboot3-compatibility.md` 的 JC-1 / JC-2 / JC-4 / JC-10。
+
+### 9.1 核心规则
+
+`@Tool` 方法体内的业务逻辑必须**通过 Service 层**访问，**不**直接调 Mapper。
+
+### 9.2 5 大必含模式
+
+1. **`@Tool` 类必须是 `@Component`**：能被 Spring 注入
+2. **`@Tool` 类通过构造器注入 Service**：不通过 @Autowired 字段注入（虚拟线程友好）
+3. **`@Tool` 返回 VO**：不用 Entity（继承 springboot3 防错点 1）
+4. **`@Tool` 列表方法必须接 pageNo/pageSize 参数**（继承 springboot3 防错点 5）
+5. **`@Tool` 不在方法体内做事务管理**：依赖 Service 层的 @Transactional
+
+### 9.3 完整示例（与 springboot3-skill 协同）
+
+```java
+@Component
+@RequiredArgsConstructor
+public class OrderQueryTools {
+    private final OrderService orderService;  // ✅ 注入 Service（不注入 Mapper）
+
+    @Tool("按客户 ID 分页查订单")
+    public PageResult<OrderVO> queryByCustomerId(
+        @ToolParam("客户 ID") Long customerId,
+        @ToolParam("页码，从 1 开始") int pageNo,
+        @ToolParam("每页条数") int pageSize
+    ) {
+        // ✅ 调 Service（事务管理 + VO 转换 + 分页 都在 Service 内部）
+        return orderService.pageByCustomerId(customerId, pageNo, pageSize);
+    }
+}
+```
+
+```java
+@Component
+@RequiredArgsConstructor
+public class CustomerQueryTools {
+    private final CustomerService customerService;
+
+    @Tool("按名字查客户（返回 VO）")
+    public CustomerVO queryByName(@ToolParam("名字") String name) {
+        // ✅ 业务 Service 转 VO + 异常处理 + 鉴权
+        return customerService.findByName(name)
+            .orElseThrow(() -> new BizException(4041, "客户不存在"));
+    }
+}
+```
+
+### 9.4 ❌ 错误示例（违反 JC-1 + JC-2 + JC-10）
+
+```java
+@Component
+public class BadOrderTools {
+    @Autowired OrderMapper orderMapper;  // ❌ 直接注入 Mapper
+
+    @Tool
+    public List<Order> queryByCustomerId(Long customerId) {  // ❌ 返回 List<Entity>
+        return orderMapper.selectList(
+            new LambdaQueryWrapper<Order>().eq(Order::getCustomerId, customerId)
+        );
+    }
+}
+```
+
+**为什么是错的**：
+- 违反 springboot3 防错点 1（不应返回 Entity 给 Controller 之外的层）
+- 违反 springboot3-skill 的"AI 不直连 DB"边界（JC-10）
+- 未来 springboot3-skill 加缓存/分页/审计时无法拦截
 
 ---
 
@@ -211,3 +286,4 @@ ai-services（本 skill 之前）── 地基：AI Service 接口
 1. 跑通 `skeleton.md` 的 10 行最小例子
 2. 按需深入 `advanced.md` 的 MCP / ToolProvider / 错误处理
 3. 出问题对照 `pitfalls.md` 修复
+4. 跟 springboot3-skill 协同时必读 `springboot3-compatibility.md` 的 §4.1
