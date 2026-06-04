@@ -1,6 +1,6 @@
 ---
 name: langchain4j-springboot-setup
-description: Use when building a new Spring Boot 3.5+ project with langchain4j 1.15.1 from scratch. Triggers on: pom.xml, application.yml, ChatModel Bean, Controller, Maven dependency, Spring Boot starter, DashScope, Qwen, DeepSeek, Ollama, OpenAI, Anthropic, virtual thread config, dependency injection, Bean conflict, @Primary, @Qualifier, reactor dependency, BOM version management. Also use for initial project scaffolding, dependency setup, configuration file creation, verifying ChatModel auto-configuration, and validating Spring Boot + langchain4j integration works end-to-end.
+description: Use when building a new Spring Boot 3.5.12 + langchain4j 1.15.1 project from scratch. Triggers on: pom.xml, application.yml, ChatModel Bean, Controller, Maven dependency, Spring Boot starter, DashScope, Qwen, DeepSeek, Ollama, OpenAI, Anthropic, virtual thread config, dependency injection, Bean conflict, @Primary, @Qualifier, reactor dependency, BOM version management. Also use for initial project scaffolding, dependency setup, configuration file creation, verifying ChatModel auto-configuration, and validating Spring Boot + langchain4j integration works end-to-end. **MUST be compatible with springboot3-skill's version baseline** (3.5.12 / Java 21 / MyBatis-Plus 3.5.15 / JJWT 0.12.6) — see `../langchain4j-springboot-master/references/springboot3-compatibility.md`.
 ---
 
 # LangChain4j Spring Boot 项目搭建
@@ -202,7 +202,8 @@ ai-services tools   memory    rag
 | 组件 | 版本 | 备注 |
 |------|------|------|
 | langchain4j | 1.15.1 | 最新 GA |
-| Spring Boot | 3.5+ | 推荐 3.5.x |
+| langchain4j-spring-boot-starter | **1.15.1-beta25** | ⚠️ starter 仍是 beta |
+| Spring Boot | **3.5.12** | 与 springboot3-skill 严格对齐 |
 | Java | 21+ | 虚拟线程 GA |
 | Maven | 3.9+ | BOM 支持 |
 | langchain4j-bom | 1.15.1 | 统一版本管理 |
@@ -212,6 +213,67 @@ ai-services tools   memory    rag
 2. `langchain4j-spring-boot-starter` — Spring Boot 自动配置
 3. `langchain4j-open-ai-spring-boot-starter`（或对应 Provider）— 模型接入
 4. `langchain4j-reactor` — 流式输出（即使暂不用也建议加上）
+
+---
+
+## 七 🤝 springboot3-skill 协同配置
+
+> **本 skill 默认配置 springboot3-skill 兼容**。详见 `../langchain4j-springboot-master/references/springboot3-compatibility.md`。
+
+### 7.1 关键协同点
+
+1. **Spring Boot 版本**：**3.5.12**（与 springboot3-skill 严格对齐，不允许浮动）
+2. **BOM 双管**：
+   - `spring-boot-starter-parent 3.5.12` 作 parent POM
+   - `langchain4j-bom 1.15.1` 在 `<dependencyManagement>` import
+3. **业务栈**（来自 springboot3-skill）：
+   - `mybatis-plus-spring-boot3-starter 3.5.15`
+   - `spring-boot-starter-security`
+   - `jjwt 0.12.6`
+   - `h2`（dev）
+4. **AI 栈**（本 skill）：
+   - `langchain4j-spring-boot-starter 1.15.1-beta25` ⚠️ 注意 beta 后缀
+   - `langchain4j-open-ai-spring-boot-starter 1.15.1-beta25`
+   - `langchain4j-reactor`（SSE 必装）
+   - `langchain4j-community-redis`（生产持久化 ChatMemory）
+
+### 7.2 application.yml 必加段
+
+```yaml
+# ============================================================
+# springboot3-skill 协同配置（必加）
+# ============================================================
+spring:
+  threads:
+    virtual:
+      enabled: true   # Java 21 虚拟线程（springboot3-skill 必开）
+
+# dev profile 用 H2，prod profile 用 MySQL
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:mem:testdb
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}?useSSL=false&serverTimezone=Asia/Shanghai
+    username: ${DB_USER}
+    password: ${DB_PASSWORD:CHANGEME}   # 必改
+```
+
+### 7.3 完整 pom.xml 模板
+
+见 `../langchain4j-springboot-master/references/springboot3-compatibility.md` §2。
 
 ---
 
