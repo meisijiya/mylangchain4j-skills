@@ -217,6 +217,16 @@ AI：（自动加载 langchain4j-springboot-master + 决策树识别为"基础�
 
 ## 七点五 🤝 与 springboot3-skill 协同（2026-06 新增）
 
+### 📦 独立使用 vs 协同使用
+
+> **重要**：两个 skill **既可独立使用，也可协同使用**——完全由你决定。
+
+| 模式 | 用法 | 适用场景 |
+|------|------|---------|
+| **🟢 独立使用本 skill** | 只加载 LangChain4j skill，做纯 AI 应用（如聊天机器人、文档问答） | 已有其他业务框架的项目 |
+| **🟢 独立使用 springboot3-skill** | 只加载 springboot3-skill，做传统业务后台 | 不需要 AI 能力的项目 |
+| **🟡🟢 协同使用（推荐）** | 两个 skill 同时加载，做"AI 增强业务应用" | AI 客服 / 智能 CRM / RAG 知识库 |
+
 > 本 skill 套件设计为可与 **[springboot3-skill](https://github.com/meisijiya/mySpringBoot3-skill)** **完美协同**。
 > 两者技术栈完全对齐（Java 21 / Spring Boot 3.5+），关注点互补：
 > - **springboot3-skill 做"骨"**：项目骨架、CRUD、ORM、Auth、Deploy、Debug
@@ -227,7 +237,7 @@ AI：（自动加载 langchain4j-springboot-master + 决策树识别为"基础�
 | 关注点 | springboot3-skill 负责 | 本 skill 负责 |
 |--------|----------------------|--------------|
 | 项目骨架 + pom.xml | ✅ quickstart | - |
-| 业务 CRUD（Entity/Mapper/Service/Controller） | ✅ crud-gen | - |
+| 业务 Crud（Entity/Mapper/Service/Controller） | ✅ crud-gen | - |
 | Spring Security + JWT | ✅ security-jwt 子 skill | - |
 | 部署（Docker/profile） | ✅ deploy 子 skill | - |
 | 调试（堆栈分析） | ✅ debug 子 skill | - |
